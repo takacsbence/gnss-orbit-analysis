@@ -192,7 +192,8 @@ class BroadcastEphemeris:
 
             if dt.tzinfo != timezone.utc:
                 raise ValueError(
-                    f"{name} must be UTC"
+                    f"{name} must use UTC tzinfo "
+                    "while representing GPS timescale"
                 )
 
     @property

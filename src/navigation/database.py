@@ -29,6 +29,8 @@ class EphemerisDatabase:
 
         self._ephemerides = {}
 
+        self._ephemeris_keys = set()
+
         # GPS Klobuchar coefficients
         self.klobuchar_alpha = None
         self.klobuchar_beta = None
@@ -36,17 +38,40 @@ class EphemerisDatabase:
     def add(
             self,
             eph: BroadcastEphemeris,
-    ):
+            deduplicate: bool = False,
+    ) -> bool:
         """
-        Add a single ephemeris record to the database.
+        Add an ephemeris record to the database.
+
+        Parameters
+        ----------
+        eph : BroadcastEphemeris
+            Broadcast ephemeris to add.
+        deduplicate : bool
+            Skip duplicate ephemerides if True.
+
+        Returns
+        -------
+        bool
+            True if the record was added, False if it was a duplicate.
         """
 
-        key = eph.sat_id
+        key = (
+            eph.sat_id,
+            eph.gps_week,
+            eph.toe,
+            eph.iode,
+            eph.iodc,
+        )
 
-        self._satellites.setdefault(
-            key,
-            [],
-        ).append(eph)
+        if deduplicate and key in self._ephemeris_keys:
+            return False
+
+        self._satellites[eph.sat_id].append(eph)
+
+        self._ephemeris_keys.add(key)
+
+        return True
 
     def sort(self):
         """
@@ -152,51 +177,43 @@ class EphemerisDatabase:
             sat_id: str,
             iode: int,
             epoch: datetime,
-    ):
+    ) -> BroadcastEphemeris | None:
         """
-        Return the most recent broadcast ephemeris with the
-        specified IODE that was already available at the
-        requested epoch.
+        Return the ephemeris matching the specified IODE.
 
-        This method is primarily intended for matching
-        SPARTN orbit and clock corrections to the broadcast
-        ephemeris they reference.
+        If multiple records have the same IODE, select the
+        ephemeris whose reference epoch is closest to the
+        requested epoch.
 
         Parameters
         ----------
         sat_id : str
-            Satellite identifier (e.g. G01, E11, C19, R05).
-
+            Canonical satellite identifier.
         iode : int
-            Broadcast ephemeris IODE.
-
+            Issue of Data Ephemeris.
         epoch : datetime
-            Observation epoch.
+            Requested epoch.
 
         Returns
         -------
-        Ephemeris | None
-            Most recent ephemeris record with the specified
-            IODE, or None if no matching ephemeris is found.
+        BroadcastEphemeris | None
+            Matching ephemeris or None.
         """
 
         matches = [
             eph
-            for eph in self.get_all(
-                sat_id,
-            )
-            if (
-                    eph.iode == iode
-                    #and eph.epoch <= epoch
-            )
+            for eph in self.get_all(sat_id)
+            if eph.iode == iode
         ]
 
         if not matches:
             return None
 
-        return max(
+        return min(
             matches,
-            key=lambda e: e.epoch,
+            key=lambda eph: abs(
+                (eph.epoch - epoch).total_seconds()
+            ),
         )
 
     def __len__(self):

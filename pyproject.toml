@@ -1,11 +1,11 @@
 [project]
-name = "gnss-network-planner"
+name = "gnss-orbit-analysis"
 version = "0.1.0"
-description = "GNSS monitoring network planning and satellite visibility analysis"
+description = "GNSS satellite orbit and clock analysis, broadcast and precise ephemeris comparison, and SSR correction evaluation"
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [
-    {name = "Bence Takács"},
+    { name = "Bence Takács"},
     { name = "Márton Farkas"},
 ]
 
@@ -15,8 +15,6 @@ dependencies = [
     "matplotlib",
     "scipy",
     "pyyaml",
-    "geopandas",
-    "shapely",
     "requests",
     "python-dotenv",
     "pyrtcm",
