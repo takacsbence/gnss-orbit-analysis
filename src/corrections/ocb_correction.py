@@ -49,8 +49,8 @@ def compute_orbit_correction(
     ec /= np.linalg.norm(ec)
 
     ea = np.cross(
-        er,
         ec,
+        er,
     )
 
     return (

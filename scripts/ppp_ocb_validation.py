@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import numpy as np
 
 from src.navigation.loader import load_ephemerides
+from src.navigation.loader import load_rtcm_ephemerides
 from src.navigation.orbit_calculator import OrbitCalculator
 
 from src.precise.loader import (
@@ -34,14 +35,288 @@ logger = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
+def ecef_to_rac(delta, position, velocity):
+    """
+    Transform an ECEF position difference into RAC components.
+
+    Parameters
+    ----------
+    delta : ndarray
+        ECEF position difference [m].
+    position : ndarray
+        Reference satellite position in ECEF [m].
+    velocity : ndarray
+        Reference satellite velocity in ECEF [m/s].
+
+    Returns
+    -------
+    ndarray
+        Radial, along-track and cross-track components [m].
+    """
+
+    er = position / np.linalg.norm(position)
+
+    ec = np.cross(position, velocity)
+    ec /= np.linalg.norm(ec)
+
+    ea = np.cross(ec, er)
+
+    return np.array([
+        np.dot(delta, er),
+        np.dot(delta, ea),
+        np.dot(delta, ec),
+    ])
+
+def print_orbit_statistics(results):
+    """
+    Print orbit error statistics for broadcast and
+    SSR-corrected satellite positions.
+    """
+
+    if not results:
+        logger.warning("No orbit comparison results")
+        return
+
+    def rms(values):
+        values = np.asarray(values, dtype=float)
+        return np.sqrt(np.mean(values ** 2))
+
+    logger.info("")
+    logger.info("GPS orbit error statistics")
+    logger.info("=" * 65)
+
+    logger.info(
+        "Number of samples: %d",
+        len(results),
+    )
+
+    logger.info(
+        "%-20s %12s %12s",
+        "Metric",
+        "NAV [m]",
+        "SSR [m]",
+    )
+
+    logger.info("-" * 50)
+
+    metrics = [
+        ("3D RMS", "nav_3d", "ssr_3d", rms),
+        ("3D MEAN", "nav_3d", "ssr_3d", np.mean),
+        ("3D MAX", "nav_3d", "ssr_3d", np.max),
+        ("Radial RMS", "nav_r", "ssr_r", rms),
+        ("Along-track RMS", "nav_a", "ssr_a", rms),
+        ("Cross-track RMS", "nav_c", "ssr_c", rms),
+    ]
+
+    for label, nav_key, ssr_key, function in metrics:
+
+        nav_values = [
+            result[nav_key]
+            for result in results
+        ]
+
+        ssr_values = [
+            result[ssr_key]
+            for result in results
+        ]
+
+        logger.info(
+            "%-20s %12.4f %12.4f",
+            label,
+            function(nav_values),
+            function(ssr_values),
+        )
+
+    logger.info("")
+    logger.info("Per-satellite 3D RMS")
+    logger.info("-" * 55)
+
+    logger.info(
+        "%-5s %8s %12s %12s",
+        "SAT",
+        "N",
+        "NAV [m]",
+        "SSR [m]",
+    )
+
+    satellites = sorted({
+        result["sat_id"]
+        for result in results
+    })
+
+    for sat_id in satellites:
+
+        satellite_results = [
+            result
+            for result in results
+            if result["sat_id"] == sat_id
+        ]
+
+        nav_errors = [
+            result["nav_3d"]
+            for result in satellite_results
+        ]
+
+        ssr_errors = [
+            result["ssr_3d"]
+            for result in satellite_results
+        ]
+
+        logger.info(
+            "%-5s %8d %12.4f %12.4f",
+            sat_id,
+            len(satellite_results),
+            rms(nav_errors),
+            rms(ssr_errors),
+        )
+
+def print_ephemeris_validation(results):
+    """
+    Print GPS SSR and broadcast ephemeris matching statistics.
+    """
+
+    if not results:
+        logger.warning("No ephemeris validation results")
+        return
+
+    logger.info("")
+    logger.info("GPS SSR ephemeris validation")
+    logger.info("=" * 75)
+
+    logger.info(
+        "%-5s %7s %10s %12s %12s",
+        "SAT",
+        "N",
+        "IODE ERR",
+        "TOE MIN[h]",
+        "TOE MAX[h]",
+    )
+
+    logger.info("-" * 75)
+
+    satellites = sorted({
+        result["sat_id"]
+        for result in results
+    })
+
+    for sat_id in satellites:
+
+        records = [
+            result
+            for result in results
+            if result["sat_id"] == sat_id
+        ]
+
+        iode_errors = sum(
+            not result["iode_match"]
+            for result in records
+        )
+
+        toe_ages = np.array([
+            result["toe_age"] / 3600
+            for result in records
+        ])
+
+        logger.info(
+            "%-5s %7d %10d %12.3f %12.3f",
+            sat_id,
+            len(records),
+            iode_errors,
+            np.min(toe_ages),
+            np.max(toe_ages),
+        )
+
+def print_satellite_rac_statistics(results):
+    """
+    Print per-satellite RMS and mean SSR orbit differences
+    in the radial, along-track and cross-track directions.
+    """
+
+    def rms(values):
+        values = np.asarray(values, dtype=float)
+        return np.sqrt(np.mean(values ** 2))
+
+    logger.info("")
+    logger.info("Per-satellite SSR RAC statistics")
+    logger.info("-" * 85)
+
+    logger.info(
+        "%-5s %10s %10s %10s %10s %10s %10s",
+        "SAT",
+        "R RMS",
+        "A RMS",
+        "C RMS",
+        "R MEAN",
+        "A MEAN",
+        "C MEAN",
+    )
+
+    satellites = sorted({
+        result["sat_id"]
+        for result in results
+    })
+
+    for sat_id in satellites:
+
+        records = [
+            result
+            for result in results
+            if result["sat_id"] == sat_id
+        ]
+
+        r = np.array([
+            result["ssr_r"]
+            for result in records
+        ])
+
+        a = np.array([
+            result["ssr_a"]
+            for result in records
+        ])
+
+        c = np.array([
+            result["ssr_c"]
+            for result in records
+        ])
+
+        logger.info(
+            "%-5s %10.4f %10.4f %10.4f %10.4f %10.4f %10.4f",
+            sat_id,
+            rms(r),
+            rms(a),
+            rms(c),
+            np.mean(r),
+            np.mean(a),
+            np.mean(c),
+        )
+
 
 def main():
     setup_logging()
 
-    nav_file = PROJECT_ROOT / "data" / "navigation" / "BRDC00IGS_R_20241440000_01D_MN.rnx"
-    sp3_file = PROJECT_ROOT / "data" / "sp3" / "COD0OPSFIN_20241440000_01D_05M_ORB.SP3"
-    spartn_file = PROJECT_ROOT / "data" / "corrections" / "20261010200418_.spartn"
-    rtcm_file = PROJECT_ROOT / "data" / "corrections" / "SSRA00BKG02414414.rtcm3"
+    nav_file = (
+            PROJECT_ROOT
+            / "data"
+            / "navigation"
+            / "BCEP00BKG02634619.rtcm"
+    )
+
+    rtcm_file = (
+            PROJECT_ROOT
+            / "data"
+            / "corrections"
+            / "SSRA00BKG02634619.rtcm"
+    )
+
+    reference_date = datetime(
+        2026, 12, 12,
+        tzinfo=timezone.utc,
+    )
+
+    sp3_file = PROJECT_ROOT / "data" / "sp3" / "COD0OPSRAP_20263460000_01D_05M_ORB.SP3"
+
+    spartn_file = PROJECT_ROOT / "data" / "corrections" / "20261212185914.spartn"
+
 
     antex_db = load_antex(
         PROJECT_ROOT
@@ -54,12 +329,24 @@ def main():
         len(antex_db.records),
     )
 
+    """
     nav_db = load_ephemerides(
         nav_file
     )
 
     logger.info(
         "Loaded %d ephemerides",
+        len(nav_db),
+    )
+    """
+
+    nav_db = load_rtcm_ephemerides(
+        nav_file=nav_file,
+        reference_date=reference_date,
+    )
+
+    logger.info(
+        "Loaded %d RTCM broadcast ephemerides",
         len(nav_db),
     )
 
@@ -71,7 +358,7 @@ def main():
         "Loaded %d precise orbit records",
         len(precise_db),
     )
-
+    """
     corr_db = load_corrections(spartn_file)
     stats = corr_db.statistics()
 
@@ -87,16 +374,10 @@ def main():
         stats["gad_records"],
         stats["gad_area_ids"],
     )
-
-    approximate_date = datetime(
-        2024,
-        5,
-        23,
-        tzinfo=timezone.utc,
-    )
+    """
     corr_db = load_rtcm_corrections(
         input_file=rtcm_file,
-        approximate_date=approximate_date,
+        approximate_date=reference_date,
     )
 
     stats = corr_db.statistics()
@@ -113,30 +394,36 @@ def main():
     precise_calc = PreciseOrbitCalculator(
         precise_db,
     )
-    logger.info(
-        "%-4s %12s %12s %12s %12s",
-        "SAT",
-        "DX[m]",
-        "DY[m]",
-        "DZ[m]",
-        "DR[m]",
-    )
 
-    nav_errors = []
-    ppp_errors = []
+    results = []
+
+    validation_results = []
+
+    processed = set()
 
     for sat_id, corrections in corr_db.ocb.items():
 
-        for corr in corrections[:1]:
+        if not sat_id.startswith("G"):
+            continue
+
+        for corr in corrections[:]:
+
+            key = (sat_id, corr.epoch)
+
+            if key in processed:
+                continue
+
+            processed.add(key)
+
+            if not corr.orbit_present:
+                continue
 
             epoch = corr.epoch
-            
-            orbit_corr = corr_db.get_ocb_orbit(
-                sat_id=sat_id,
-                epoch=epoch,
-            )
+            orbit_corr = corr
 
-            if orbit_corr.get_iode() is None:
+            iode = orbit_corr.get_iode()
+
+            if iode is None:
                 continue
 
             eph = nav_db.get_by_iode(
@@ -158,25 +445,23 @@ def main():
                     sat_id,
                 )
                 continue
-            """
-            logger.info(
-                "%s "
-                "RAC=(%.3f %.3f %.3f) "
-                "IODE PPP corr=%s "
-                "IODE eph=%s "
-                "TOE=%s",
-                sat_id,
-                orbit_corr.radial_correction,
-                orbit_corr.along_correction,
-                orbit_corr.cross_correction,
-                orbit_corr.get_iode(),
-                eph.iode,
-                eph.toe,
-            )
-            """
 
+            ssr_iode = orbit_corr.get_iode()
 
+            iode_match = eph.iode == ssr_iode
 
+            toe_age = (
+                    epoch - eph.time
+            ).total_seconds()
+
+            validation_results.append({
+                "sat_id": sat_id,
+                "epoch": epoch,
+                "ssr_iode": ssr_iode,
+                "eph_iode": eph.iode,
+                "toe_age": toe_age,
+                "iode_match": iode_match,
+            })
 
             nav_pos = nav_calc.compute_position(
                 eph,
@@ -196,10 +481,19 @@ def main():
                 )
                 continue
 
-            precise_pos = precise_calc.compute_position(
-                sat_id,
-                epoch,
-            )
+            try:
+                precise_pos = precise_calc.compute_position(
+                    sat_id,
+                    epoch,
+                )
+            except (ValueError, IndexError) as exc:
+                logger.debug(
+                    "Skipping %s at %s: SP3 interpolation failed: %s",
+                    sat_id,
+                    epoch,
+                    exc,
+                )
+                continue
 
 
             if sat_id.startswith("G"):
@@ -213,28 +507,6 @@ def main():
                 sat_id=sat_id,
                 epoch=epoch,
                 frequency=frequency,
-            )
-            # Debug ANTEX selection
-
-            svn = None
-
-            if hasattr(pco, "svn"):
-                svn = pco.svn
-            elif hasattr(pco, "satellite_id"):
-                svn = pco.satellite_id
-            elif hasattr(pco, "antenna_id"):
-                svn = pco.antenna_id
-
-            logger.info(
-                "%s epoch=%s "
-                "SVN=%s "
-                "PCO(N,E,U)=(%.4f %.4f %.4f) m",
-                sat_id,
-                epoch,
-                svn,
-                pco.north,
-                pco.east,
-                pco.up,
             )
 
             pco_vector = np.array([
@@ -256,26 +528,39 @@ def main():
                     - sp3_apc
             )
 
-            ppp_delta = (
+            ssr_delta = (
                     corrected_pos
                     - sp3_apc
             )
 
-            logger.info(
-                "%s %s NAV=%.3f PPP=%.3f dXYZ=(%12.3f %12.3f %12.3f) PCO NEU=(%12.3f %12.3f %12.3f)",
-                sat_id,
-                epoch,
-                np.linalg.norm(nav_delta),
-                np.linalg.norm(ppp_delta),
-                dxyz[0],
-                dxyz[1],
-                dxyz[2],
-                pco.north,
-                pco.east,
-                pco.up,
+            nav_rac = ecef_to_rac(
+                nav_delta,
+                precise_pos.pos,
+                precise_pos.vel,
             )
 
+            ssr_rac = ecef_to_rac(
+                ssr_delta,
+                precise_pos.pos,
+                precise_pos.vel,
+            )
+
+
+            results.append({
+                "sat_id": sat_id,
+                "epoch": epoch,
+                "nav_3d": np.linalg.norm(nav_delta),
+                "ssr_3d": np.linalg.norm(ssr_delta),
+                "nav_r": nav_rac[0],
+                "nav_a": nav_rac[1],
+                "nav_c": nav_rac[2],
+                "ssr_r": ssr_rac[0],
+                "ssr_a": ssr_rac[1],
+                "ssr_c": ssr_rac[2],
+            })
+
             # satellite clock correction
+            """
             nav_clock = (
                 nav_calc.compute_clock_correction(
                     eph,
@@ -315,7 +600,7 @@ def main():
 
             dclock_corr = (
                     nav_clock
-                    + clock_corr.clock_correction / SPEED_OF_LIGHT
+                    + ssr_clock / SPEED_OF_LIGHT
                     - sp3_clock
             )
 
@@ -328,48 +613,12 @@ def main():
                 dclock_nav * SPEED_OF_LIGHT,
                 dclock_corr * SPEED_OF_LIGHT,
             )
-
-            """
-            pp_error = np.linalg.norm(
-                sat_pp.position - precise_pos
-            )
-
-            nav_errors.append(nav_error)
-            ppp_errors.append(pp_error)
-
-            print(
-                f"{epoch} "
-                f"{sat_id} "
-                f"{nav_error:8.3f} m "
-                f"{pp_error:8.3f} m"
-            )
             """
 
-    """
-    print()
-    print("Statistics")
-    print(f"N = {len(nav_errors)}")
+    print_orbit_statistics(results)
 
-    print(
-        f"Broadcast RMS : "
-        f"{np.sqrt(np.mean(np.square(nav_errors))):.3f} m"
-    )
+    print_satellite_rac_statistics(results)
 
-    print(
-        f"PPP RMS       : "
-        f"{np.sqrt(np.mean(np.square(ppp_errors))):.3f} m"
-    )
-
-    print(
-        f"Broadcast mean: "
-        f"{np.mean(nav_errors):.3f} m"
-    )
-
-    print(
-        f"PPP mean      : "
-        f"{np.mean(ppp_errors):.3f} m"
-    )
-    """
 
 if __name__ == "__main__":
     main()

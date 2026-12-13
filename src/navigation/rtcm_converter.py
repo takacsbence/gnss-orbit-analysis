@@ -1,3 +1,5 @@
+import math
+
 from datetime import datetime
 
 from src.navigation.models import BroadcastEphemeris
@@ -75,20 +77,20 @@ def convert_rtcm_1019(
         # Satellite clock
         af0=msg.DF084,
         af1=msg.DF083,
-        af2=msg.DF079,
+        af2=msg.DF082,
 
         # Keplerian parameters
         sqrt_a=msg.DF092,
         e=msg.DF090,
-        m0=msg.DF088,
-        delta_n=msg.DF087,
+        m0=msg.DF088 * math.pi,
+        delta_n=msg.DF087 * math.pi,
 
-        omega=msg.DF099,
-        omega0=msg.DF095,
-        omega_dot=msg.DF100,
+        omega=msg.DF099 * math.pi,
+        omega0=msg.DF095 * math.pi,
+        omega_dot=msg.DF100 * math.pi,
 
-        i0=msg.DF097,
-        idot=msg.DF101,
+        i0=msg.DF097 * math.pi,
+        idot=msg.DF079 * math.pi,
 
         cuc=msg.DF089,
         cus=msg.DF091,
@@ -101,11 +103,11 @@ def convert_rtcm_1019(
         toc=toc,
 
         # GPS-specific parameters
-        tgd=msg.DF102,
+        tgd=msg.DF101,
         iodc=int(msg.DF085),
         iode=int(msg.DF071),
 
         # Quality and health
         ura=float(msg.DF077),
-        health=int(msg.DF103),
+        health=int(msg.DF102),
     )
