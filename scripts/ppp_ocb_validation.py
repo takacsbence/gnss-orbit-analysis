@@ -1,7 +1,7 @@
 import logging
 
 from pathlib import Path
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 import numpy as np
 
@@ -23,12 +23,14 @@ from src.precise.orbit_calculator import (
 from src.corrections.loader import load_corrections
 from src.corrections.ocb_correction import compute_orbit_correction
 
-from src.antenna.transforms import com_to_apc, apc_to_com
+from src.antenna.transforms import com_to_apc_orbital, com_to_apc_yaw_steering
 from src.antenna.antex import load_antex
 
 from src.corrections.loader_rtcm import load_rtcm_corrections
 
 from src.utils.constants import SPEED_OF_LIGHT
+
+from src.antenna.sun_position import compute_sun_position
 
 from src.utils.logging_utils import setup_logging
 logger = logging.getLogger(__name__)
@@ -290,6 +292,77 @@ def print_satellite_rac_statistics(results):
             np.mean(c),
         )
 
+def print_attitude_comparison(results):
+    """
+    Compare orbit differences obtained using orbital
+    and nominal yaw-steering satellite attitude models.
+    """
+
+    if not results:
+        return
+
+    def rms(values):
+        values = np.asarray(values, dtype=float)
+        return np.sqrt(np.mean(values ** 2))
+
+    logger.info("")
+    logger.info("Satellite attitude model comparison")
+    logger.info("-" * 65)
+
+    logger.info(
+        "%-5s %12s %12s",
+        "SAT",
+        "ORBITAL [m]",
+        "YAW [m]",
+    )
+
+    logger.info("-" * 65)
+
+    satellites = sorted({
+        result["sat_id"]
+        for result in results
+    })
+
+    for sat_id in satellites:
+
+        records = [
+            result
+            for result in results
+            if result["sat_id"] == sat_id
+        ]
+
+        orbital = [
+            result["ssr_3d"]
+            for result in records
+        ]
+
+        yaw = [
+            result["ssr_yaw_3d"]
+            for result in records
+        ]
+
+        logger.info(
+            "%-5s %12.4f %12.4f",
+            sat_id,
+            rms(orbital),
+            rms(yaw),
+        )
+
+    logger.info("-" * 65)
+
+    logger.info(
+        "%-5s %12.4f %12.4f",
+        "ALL",
+        rms([
+            result["ssr_3d"]
+            for result in results
+        ]),
+        rms([
+            result["ssr_yaw_3d"]
+            for result in results
+        ]),
+    )
+
 
 def main():
     setup_logging()
@@ -389,6 +462,8 @@ def main():
         stats["ocb_satellites"],
     )
 
+
+
     nav_calc = OrbitCalculator()
 
     precise_calc = PreciseOrbitCalculator(
@@ -400,6 +475,8 @@ def main():
     validation_results = []
 
     processed = set()
+
+    sun_positions = {}
 
     for sat_id, corrections in corr_db.ocb.items():
 
@@ -419,6 +496,13 @@ def main():
                 continue
 
             epoch = corr.epoch
+
+            if epoch not in sun_positions:
+                sun_epoch = epoch - timedelta(seconds=18)
+                sun_positions[epoch] = compute_sun_position(sun_epoch)
+
+            sun_pos = sun_positions[epoch]
+
             orbit_corr = corr
 
             iode = orbit_corr.get_iode()
@@ -515,23 +599,16 @@ def main():
                 pco.up,
             ])
 
-            sp3_apc = com_to_apc(
+            sp3_apc = com_to_apc_yaw_steering(
                 position_ecef=precise_pos.pos,
-                velocity_ecef=precise_pos.vel,
+                sun_position_ecef=sun_pos,
                 pco=pco_vector,
             )
 
             corrected_pos = nav_pos.pos - dxyz
 
-            nav_delta = (
-                    nav_pos.pos
-                    - sp3_apc
-            )
-
-            ssr_delta = (
-                    corrected_pos
-                    - sp3_apc
-            )
+            nav_delta = nav_pos.pos - sp3_apc
+            ssr_delta = corrected_pos - sp3_apc
 
             nav_rac = ecef_to_rac(
                 nav_delta,

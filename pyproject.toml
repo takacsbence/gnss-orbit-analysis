@@ -10,6 +10,7 @@ authors = [
 ]
 
 dependencies = [
+    "astropy",
     "numpy",
     "pandas",
     "matplotlib",
