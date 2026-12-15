@@ -296,8 +296,6 @@ class OrbitCalculator:
             Satellite clock correction [s].
         """
 
-
-
         dt = (epoch - eph.time).total_seconds()
 
         # ----------------------------------------------------------
@@ -327,11 +325,22 @@ class OrbitCalculator:
                 f"No clock parameters for {eph.sat_id}"
             )
 
-        if dt > SECONDS_PER_WEEK / 2:
-            dt -= SECONDS_PER_WEEK
+        # Clock polynomial time difference (toc)
+        dt_clock = (epoch - eph.epoch).total_seconds()
 
-        elif dt < -SECONDS_PER_WEEK / 2:
-            dt += SECONDS_PER_WEEK
+        # Orbital time difference (toe)
+        dt_orbit = (epoch - eph.time).total_seconds()
+
+        # GPS week crossover correction
+        if dt_clock > SECONDS_PER_WEEK / 2:
+            dt_clock -= SECONDS_PER_WEEK
+        elif dt_clock < -SECONDS_PER_WEEK / 2:
+            dt_clock += SECONDS_PER_WEEK
+
+        if dt_orbit > SECONDS_PER_WEEK / 2:
+            dt_orbit -= SECONDS_PER_WEEK
+        elif dt_orbit < -SECONDS_PER_WEEK / 2:
+            dt_orbit += SECONDS_PER_WEEK
 
         relativistic = 0.0
 
@@ -345,7 +354,7 @@ class OrbitCalculator:
 
             n = n0 + eph.delta_n
 
-            M = eph.m0 + n * dt
+            M = eph.m0 + n * dt_orbit
 
             E = M
 
@@ -374,8 +383,8 @@ class OrbitCalculator:
 
         return (
                 eph.af0
-                + eph.af1 * dt
-                + eph.af2 * dt * dt
+                + eph.af1 * dt_clock
+                + eph.af2 * dt_clock * dt_clock
                 + relativistic
         )
 

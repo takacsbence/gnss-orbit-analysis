@@ -243,7 +243,6 @@ class PreciseOrbitCalculator:
                 for r in records
             ]
         )
-
         return lagrange_interpolate(
             target_time,
             times,
