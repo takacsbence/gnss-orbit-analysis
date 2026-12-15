@@ -7,7 +7,7 @@
       <excludeFolder url="file://$MODULE_DIR$/.venv" />
       <excludeFolder url="file://$MODULE_DIR$/data/antenna/igs20.atx" />
     </content>
-    <orderEntry type="jdk" jdkName="D:\GNSS\gnss-orbit-analysis\.venv" jdkType="Python SDK" />
+    <orderEntry type="jdk" jdkName="D:\bence\GNSS\gnss-orbit-analysis\.venv" jdkType="Python SDK" />
     <orderEntry type="sourceFolder" forTests="false" />
   </component>
   <component name="PyDocumentationSettings">

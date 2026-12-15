@@ -3,7 +3,10 @@ from datetime import datetime
 
 from src.io.rtcm_reader import read_rtcm
 from src.corrections.database import CorrectionDatabase
-from src.corrections.ocb_rtcm_decoder import decode_rtcm_1060
+from src.corrections.ocb_rtcm_decoder import (
+    decode_rtcm_1060,
+    decode_rtcm_1243,
+)
 from src.utils.time_utils import gps_week_start
 
 
@@ -24,18 +27,22 @@ def load_rtcm_corrections(
     correction_count = 0
     satellite_count = 0
 
+    DECODERS = {
+        "1060": decode_rtcm_1060,
+        "1243": decode_rtcm_1243,
+    }
+
     for msg in read_rtcm(
         input_file,
         gps_week_start=week_start,
     ):
 
-        if msg.identity != "1060":
+        decoder = DECODERS.get(msg.identity)
+        if not decoder:
             continue
 
-        sats = decode_rtcm_1060(msg)
-
+        sats = decoder(msg)
         db.add_ocb_list(sats)
-
         correction_count += 1
         satellite_count += len(sats)
 

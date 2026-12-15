@@ -81,7 +81,7 @@ def compare_ephemeris_parameters(rinex_eph, rtcm_eph):
 
 def compare_gps_ephemerides(rinex_db, rtcm_db):
     """
-    Compare GPS broadcast ephemerides from RINEX and RTCM.
+    Compare GPS, GAL broadcast ephemerides from RINEX and RTCM.
 
     Ephemerides are matched by satellite ID, IODE,
     GPS week and TOE.
@@ -118,7 +118,7 @@ def compare_gps_ephemerides(rinex_db, rtcm_db):
 
     for sat_id in satellites:
 
-        if not sat_id.startswith("G"):
+        if not sat_id.startswith(("G", "E")):
             continue
 
         for rtcm_eph in rtcm_db.get_all(sat_id):

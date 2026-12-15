@@ -7,6 +7,7 @@ import numpy as np
 
 from src.navigation.loader import (
     load_ephemerides,
+    load_rtcm_ephemerides,
 )
 
 from src.navigation.orbit_calculator import (
@@ -35,11 +36,11 @@ def main():
     setup_logging()
 
     EPOCH = datetime(
-        2024,
-        5,
-        23,
+        2026,
+        12,
+        12,
+        19,
         15,
-        0,
         20,
         tzinfo=timezone.utc,
     )
@@ -50,31 +51,37 @@ def main():
         .parent.parent
     )
 
-    NAV_FILE = (
-        PROJECT_ROOT
-        / "data"
-        / "navigation"
-        / "BRDC00IGS_R_20241440000_01D_MN.rnx"
+    nav_file = (
+            PROJECT_ROOT
+            / "data"
+            / "navigation"
+            / "BCEP00BKG02634619.rtcm"
     )
 
-    SP3_FILE = (
-        PROJECT_ROOT
-        / "data"
-        / "sp3"
-        / "COD0OPSFIN_20241440000_01D_05M_ORB.SP3"
+    reference_date = datetime(
+        2026, 12, 12,
+        tzinfo=timezone.utc,
     )
 
-    nav_db = load_ephemerides(
-        NAV_FILE,
+    sp3_file = (
+            PROJECT_ROOT
+            / "data"
+            / "sp3"
+            / "COD0OPSRAP_20263460000_01D_05M_ORB.SP3"
     )
 
-    precise_db = load_precise_orbits(
-        SP3_FILE,
+    nav_db = load_rtcm_ephemerides(
+        nav_file=nav_file,
+        reference_date=reference_date,
     )
 
     logger.info(
-        "Loaded %d broadcast ephemerides",
+        "Loaded %d RTCM broadcast ephemerides",
         len(nav_db),
+    )
+
+    precise_db = load_precise_orbits(
+        sp3_file,
     )
 
     logger.info(

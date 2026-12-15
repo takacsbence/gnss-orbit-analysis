@@ -22,13 +22,13 @@ def main():
         PROJECT_ROOT
         / "data"
         / "corrections"
-        / "SSRA00BKG02414414.rtcm3"
+        / "SSRA00BKG02634619.rtcm"
     )
 
     approximate_date = datetime(
-        2024,
-        5,
-        23,
+        2026,
+        12,
+        12,
         tzinfo=timezone.utc,
     )
 
@@ -68,17 +68,17 @@ def main():
     )
 
     epoch = datetime(
-        2024,
-        5,
-        23,
-        14,
+        2026,
+        12,
+        12,
+        19,
         15,
         2,
         tzinfo=timezone.utc,
     )
 
     corr = corr_db.get_ocb(
-        sat_id="G02",
+        sat_id="E02",
         epoch=epoch,
     )
 

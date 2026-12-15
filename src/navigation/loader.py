@@ -3,7 +3,10 @@ from pathlib import Path
 import logging
 
 from src.io.rtcm_nav_reader import read_rtcm_nav
-from src.navigation.rtcm_converter import convert_rtcm_1019
+from src.navigation.rtcm_converter import (
+    convert_rtcm_1019,
+    convert_rtcm_1045,
+)
 from src.navigation.database import EphemerisDatabase
 
 
@@ -109,37 +112,26 @@ def load_rtcm_ephemerides(
     converted = 0
     failed = 0
 
+    CONVERTERS = {
+        "1019": convert_rtcm_1019,
+        "1045": convert_rtcm_1045,
+    }
+
     for msg in messages:
 
-        if msg.identity != "1019":
+        converter = CONVERTERS.get(msg.identity)
+        if not converter:
             continue
 
-        try:
-            eph = convert_rtcm_1019(
-                msg,
-                reference_date=reference_date,
-            )
+        eph = converter(msg, reference_date=reference_date)
+        if db.add(eph, deduplicate=True):
+            converted += 1
 
-            added = db.add(
-                eph,
-                deduplicate=True,
-            )
-
-            if added:
-                converted += 1
-
-        except (ValueError, TypeError, AttributeError) as exc:
-            failed += 1
-
-            logger.warning(
-                "Failed to convert RTCM 1019 message: %s",
-                exc,
-            )
 
     db.sort()
 
     logger.info(
-        "Loaded %d GPS ephemeris records (%d failed)",
+        "Loaded %d ephemeris records (%d failed)",
         converted,
         failed,
     )

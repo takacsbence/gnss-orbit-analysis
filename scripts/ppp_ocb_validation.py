@@ -835,7 +835,7 @@ def main():
 
     for sat_id, corrections in corr_db.ocb.items():
 
-        if not sat_id.startswith("G"):
+        if not sat_id.startswith(("G", "E")):
             continue
 
         for corr in corrections[:]:
@@ -863,6 +863,7 @@ def main():
             iode = orbit_corr.get_iode()
 
             if iode is None:
+                print(sat_id, epoch)
                 continue
 
             eph = nav_db.get_by_iode(
@@ -1056,7 +1057,7 @@ def main():
 
     #print_orbit_statistics(results)
 
-    #print_satellite_rac_statistics(results)
+    print_satellite_rac_statistics(results)
 
     print_clock_statistics(clock_results)
 

@@ -1,7 +1,7 @@
 from dataclasses import dataclass, field
 from pyspartn import SPARTNMessage
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, ClassVar
 
 IONO_QUAL_TECU = {
     0: None,
@@ -364,9 +364,16 @@ class RtcmMessage:
 
     gps_week_start: datetime
 
+    _EPOCH_FIELDS: ClassVar[dict[str, str]] = {
+        "1060": "DF385",
+        "1243": "DF458",
+    }
+
     @property
-    def epoch(self) -> datetime:
-        return (
-            self.gps_week_start
-            + timedelta(seconds=self.message.DF385)
-        )
+    def epoch(self) -> datetime | None:
+        field_name = self._EPOCH_FIELDS.get(self.identity)
+        if not field_name:
+            return None
+
+        seconds = getattr(self.message, field_name)
+        return self.gps_week_start + timedelta(seconds=seconds)

@@ -149,7 +149,7 @@ def main():
 
     for sat_id in sorted(clock_db.satellites()):
 
-        if not sat_id.startswith("G"):
+        if not sat_id.startswith(("G", "E")):
             continue
 
         records = clock_db.get_all(sat_id)
@@ -198,7 +198,7 @@ def main():
     # --------------------------------------------------
 
     logger.info("")
-    logger.info("GPS CLK interpolation statistics")
+    logger.info("CLK interpolation statistics")
     logger.info("=" * 85)
 
     logger.info(
