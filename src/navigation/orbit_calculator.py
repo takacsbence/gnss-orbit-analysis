@@ -385,7 +385,7 @@ class OrbitCalculator:
                 eph.af0
                 + eph.af1 * dt_clock
                 + eph.af2 * dt_clock * dt_clock
-                + relativistic
+                #+ relativistic
         )
 
 def derivatives(state, eph):

@@ -550,6 +550,130 @@ def print_clock_datum_statistics(results):
         np.std(ssr_offsets),
     )
 
+def print_clock_correlation_statistics(results):
+    """
+    Analyze the correlation between broadcast clock errors
+    and SSR clock corrections for each satellite.
+
+    All clock differences and corrections are expressed
+    in meters.
+    """
+
+    if not results:
+        logger.warning("No clock comparison results")
+        return
+
+    logger.info("")
+    logger.info("GPS SSR clock correlation statistics")
+    logger.info("=" * 105)
+
+    logger.info(
+        "%-5s %6s %11s %11s %11s %10s %11s %11s %10s",
+        "SAT",
+        "N",
+        "NAV MEAN",
+        "C0 MEAN",
+        "C0 STD",
+        "CORR",
+        "NAV STD",
+        "SSR STD",
+        "CHANGE %",
+    )
+
+    logger.info("-" * 105)
+
+    satellites = sorted({
+        result["sat_id"]
+        for result in results
+    })
+
+    correlations = []
+
+    for sat_id in satellites:
+
+        records = sorted(
+            [
+                result
+                for result in results
+                if result["sat_id"] == sat_id
+            ],
+            key=lambda r: r["epoch"],
+        )
+
+        nav_errors = np.array([
+            r["nav_error"]
+            for r in records
+        ], dtype=float)
+
+        ssr_errors = np.array([
+            r["ssr_error"]
+            for r in records
+        ], dtype=float)
+
+        corrections = np.array([
+            r["ssr_clock"]
+            for r in records
+        ], dtype=float)
+
+        # Remove satellite-specific mean values
+        nav_centered = (
+            nav_errors - np.mean(nav_errors)
+        )
+
+        corr_centered = (
+            corrections - np.mean(corrections)
+        )
+
+        # Pearson correlation coefficient
+        nav_std = np.std(nav_errors)
+        corr_std = np.std(corrections)
+        ssr_std = np.std(ssr_errors)
+
+        if nav_std > 0 and corr_std > 0:
+            correlation = np.corrcoef(
+                nav_centered,
+                corr_centered,
+            )[0, 1]
+        else:
+            correlation = np.nan
+
+        # Relative change in clock error STD
+        if nav_std > 0:
+            change = (
+                (ssr_std / nav_std - 1.0) * 100.0
+            )
+        else:
+            change = np.nan
+
+        if np.isfinite(correlation):
+            correlations.append(correlation)
+
+        logger.info(
+            "%-5s %6d %11.4f %11.4f %11.4f "
+            "%10.4f %11.4f %11.4f %10.2f",
+            sat_id,
+            len(records),
+            np.mean(nav_errors),
+            np.mean(corrections),
+            corr_std,
+            correlation,
+            nav_std,
+            ssr_std,
+            change,
+        )
+
+    if correlations:
+        logger.info("")
+        logger.info(
+            "Mean satellite correlation: %.4f",
+            np.mean(correlations),
+        )
+
+        logger.info(
+            "Median satellite correlation: %.4f",
+            np.median(correlations),
+        )
+
 def main():
     setup_logging()
 
@@ -913,7 +1037,7 @@ def main():
 
             ssr_error = (
                     nav_clock_m
-                    - ssr_clock
+                    + ssr_clock
                     - precise_clock_m
             )
 
@@ -925,15 +1049,20 @@ def main():
                 "ssr_clock": ssr_clock,
                 "nav_error": nav_error,
                 "ssr_error": ssr_error,
+                "clock_age": (
+                        epoch - corr.epoch
+                ).total_seconds(),
             })
 
-    print_orbit_statistics(results)
+    #print_orbit_statistics(results)
 
-    print_satellite_rac_statistics(results)
+    #print_satellite_rac_statistics(results)
 
     print_clock_statistics(clock_results)
 
-    print_clock_datum_statistics(clock_results)
+    #print_clock_datum_statistics(clock_results)
+
+    #print_clock_correlation_statistics(clock_results)
 
 if __name__ == "__main__":
     main()
