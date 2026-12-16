@@ -123,7 +123,7 @@ def convert_rtcm_1045(
     Parameters
     ----------
     msg
-        Decoded pyrtcm RTCM 1019 message.
+        Decoded pyrtcm RTCM 1045 Galileo F/NAV message.
     reference_date : datetime
         Approximate recording date expressed on the GPS
         timescale, using UTC tzinfo without UTC conversion.
@@ -131,7 +131,7 @@ def convert_rtcm_1045(
     Returns
     -------
     BroadcastEphemeris
-        Converted GPS broadcast ephemeris.
+        Converted Galileo broadcast ephemeris.
     """
 
     if msg.identity != "1045":
@@ -145,11 +145,12 @@ def convert_rtcm_1045(
     )
 
     # Resolve the truncated 10-bit GPS week.
-    gps_week = resolve_full_week(
-        current_week=current_week,
+    gal_week = resolve_full_week(
+        current_week=current_week - 1024,
         truncated_week=int(msg.DF289),
-        modulus=1024,
+        modulus=4096,
     )
+    gps_week = gal_week + 1024
 
     # Time of ephemeris and clock [GPS seconds of week].
     toe = float(msg.DF304)
