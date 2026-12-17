@@ -762,7 +762,7 @@ def main():
         len(precise_db),
     )
 
-    """
+    
     corr_db = load_corrections(spartn_file)
     stats = corr_db.statistics()
 
@@ -778,13 +778,13 @@ def main():
         stats["gad_records"],
         stats["gad_area_ids"],
     )
+    
     """
-
     corr_db = load_rtcm_corrections(
         input_file=rtcm_file,
         approximate_date=reference_date,
     )
-
+    """
     stats = corr_db.statistics()
 
     logger.info(

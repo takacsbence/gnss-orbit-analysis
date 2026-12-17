@@ -62,7 +62,7 @@ def load_corrections(
                 None,
             )
 
-            if time_tag_type:
+            if time_tag_type==1:
 
                 gnss_time_tag = getattr(
                     parsed,
@@ -72,6 +72,8 @@ def load_corrections(
                 date0 = timetag2date(
                     gnss_time_tag
                 )
+            else:
+                continue
 
         if msg.is_ocb:
 

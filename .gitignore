@@ -221,3 +221,7 @@ __marimo__/
 
 # Local environment variables and secrets
 .env
+.env
+.vscode/
+antenna/
+.venv/
